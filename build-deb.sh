@@ -11,8 +11,9 @@ mkdir -p "$stage/DEBIAN" "$stage/usr/lib/iris-convert" "$stage/usr/share/nemo-py
 rustc --edition=2021 --test src/lib.rs -o "$stage/tests"
 "$stage/tests"
 rm "$stage/tests"
-rustc --edition=2021 -O --crate-name iris --crate-type=rlib,cdylib src/lib.rs --out-dir "$stage"
-rustc --edition=2021 -O src/main.rs --extern iris="$stage/libiris.rlib" -o "$stage/usr/lib/iris-convert/iris"
+rustc --edition=2021 -C opt-level=s --crate-name iris --crate-type=rlib,cdylib src/lib.rs --out-dir "$stage"
+# Leave optional glibc 2.39 pidfd symbols unresolved so Rust uses its portable spawn fallback.
+rustc --edition=2021 -C opt-level=s -C link-arg=-Wl,--wrap=pidfd_spawnp,--wrap=pidfd_getpid src/main.rs --extern iris="$stage/libiris.rlib" -o "$stage/usr/lib/iris-convert/iris"
 rm "$stage/libiris.rlib"
 mv "$stage/libiris.so" "$stage/usr/lib/iris-convert/"
 strip --strip-unneeded "$stage/usr/lib/iris-convert/"*
