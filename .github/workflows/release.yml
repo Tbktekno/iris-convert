@@ -1,0 +1,21 @@
+name: Publish Debian installer
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        run: |
+          bash build-deb.sh
+          dpkg-deb -x *.deb /tmp/iris-package
+          /tmp/iris-package/usr/lib/iris-convert/iris --formats demo.docx | grep -w pdf
+          sha256sum *.deb > SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(awk -F'"' '/^version =/ {print $2}' Cargo.toml)
+          gh release create "v$version" *.deb SHA256SUMS --target "$GITHUB_SHA" --title "Iris Convert v$version · Linux Mint Cinnamon" --notes-file RELEASE.md
