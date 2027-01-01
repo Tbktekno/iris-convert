@@ -7,24 +7,44 @@ import cairo
 from gi.repository import GLib
 
 DEFAULT = 11
+DEFAULT_X = 48
+MAX_X = 96
 CONFIG = Path(GLib.get_user_config_dir()) / "iris-convert" / "transparency"
 
 
-def load():
+def load_settings():
     try:
-        return min(80, max(0, int(CONFIG.read_text())))
-    except (ValueError, OSError):
-        return DEFAULT
+        parts = CONFIG.read_text().split()
+        transparency = min(80, max(0, int(parts[0])))
+        # Older versions stored only transparency.
+        offset = int(parts[1]) if len(parts) > 1 else DEFAULT_X
+        return transparency, min(MAX_X, max(0, offset))
+    except (ValueError, IndexError, OSError):
+        return DEFAULT, DEFAULT_X
 
 
-def save(value):
+def save(value, offset):
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=CONFIG.parent, mode="w", delete=False) as f:
-        f.write(str(min(80, max(0, round(value)))))
+        f.write(f"{min(80, max(0, round(value)))} {min(MAX_X, max(0, round(offset)))}")
     os.replace(f.name, CONFIG)
 
 
+def placement(x, left, width, offset):
+    # Keep the transparent drag corridor over the initial press.
+    side = -1 if x + offset + 112 > left + width else 1
+    center = x + side * offset
+    window = min(max(left, center - 112), left + width - 224)
+    return window, center - window, side
+
+
 class Glass:
+    origin_x = 112
+    side = 1
+
+    def local_point(self, x, y):
+        return (x - self.origin_x) * self.side, y - 112
+
     def zoom(self, i):
         return self.reveal[i] * (.90 + .12*self.light[i])
 
@@ -33,7 +53,8 @@ class Glass:
         cr.set_source_rgba(0, 0, 0, 0)
         cr.paint()
         cr.set_operator(cairo.OPERATOR_OVER)
-        cr.translate(112, 112)
+        cr.translate(self.origin_x, 112)
+        cr.scale(self.side, 1)
         labels = self.options or [self.message]
         step = math.pi / len(labels)
         cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
@@ -93,13 +114,15 @@ class Glass:
             cr.pop_group_to_source()
             cr.paint_with_alpha(1-self.transparency/100)
             cr.set_source_rgb(*((.02,.14,.18) if h>.45 else (1,1,1)))
+            # Reverse the reflection for text on the left-hand menu.
+            cr.scale(self.side, 1)
             lines = [label.upper()] if self.options else label.replace(
                 "Pilih satu file lokal", "Pilih satu|file lokal").replace(
                 "Format tidak didukung", "Format|tak didukung").split("|")
             cr.set_font_size(13 if self.options and len(label)<=3 else 10.5)
             for row, title in enumerate(lines):
                 left, top, width, height = cr.text_extents(title)[:4]
-                x = 67*math.cos(angle)-width/2-left
+                x = self.side*67*math.cos(angle)-width/2-left
                 y = 67*math.sin(angle)-height/2-top+13*(row-(len(lines)-1)/2)
                 cr.move_to(x,y)
                 if self.transparency > 30:

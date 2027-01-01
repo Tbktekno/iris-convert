@@ -6,18 +6,20 @@ Prototipe untuk Nemo GTK 3 pada sesi X11. Rust menghitung pilihan, menentukan fo
 
 Menu kaca transparan beradius 94 piksel. Irisan aktif membesar hingga 106 piksel. Animasi mengikuti pengaturan GTK. Lepaskan tombol di celah transparan sekitar 5–6 piksel antaririsan untuk membatalkan pilihan.
 
-## Transparansi Liquid Glass
+## Posisi X dan transparansi Liquid Glass
 
 ![Pengaturan Iris](settings.png)
 
-Buka **Pengaturan Iris** dari menu aplikasi. Geser dari 0% (pekat) sampai 80% (paling transparan). Tekan **Simpan** untuk menerapkan pilihan saat menu berikutnya muncul. **Atur ulang** mengembalikan pratinjau ke 11%. Tutup tanpa menyimpan untuk membatalkan perubahan.
+Atur **Posisi X dari titik klik** antara 0 dan 96 px lalu tekan **Simpan**. Nilai awal 48 px. Naikkan ke 64–96 px untuk ikon besar. Ikon biru pada pratinjau menandai file. Jika sisi kanan monitor terlalu sempit, menu membuka ke kiri dan Anda juga bisa memulai gestur ke kiri.
+
+Buka **Pengaturan Iris** dari menu aplikasi. Geser dari 0% (pekat) sampai 80% (paling transparan). Tekan **Simpan** untuk menerapkan pilihan saat menu berikutnya muncul. **Atur ulang** mengembalikan pratinjau ke 11% dan 48 px. Tutup tanpa menyimpan untuk membatalkan perubahan.
 
 ## Installer Linux Mint Cinnamon 21 atau 22 (amd64, X11)
 
-Unduh [paket .deb](https://github.com/Tbktekno/iris-convert/releases/tag/v0.4.0) lalu buka terminal di folder unduhan. Jika pernah memasang dari kode sumber, jalankan `bash install.sh uninstall` dari folder proyek lebih dulu agar ekstensi tidak ganda.
+Unduh [paket .deb](https://github.com/Tbktekno/iris-convert/releases/tag/v0.5.0) lalu buka terminal di folder unduhan. Jika pernah memasang dari kode sumber, jalankan `bash install.sh uninstall` dari folder proyek lebih dulu agar ekstensi tidak ganda.
 
 ```sh
-sudo apt install ./iris-convert_0.4.0_amd64.deb
+sudo apt install ./iris-convert_0.5.0_amd64.deb
 ```
 
 Setelah semua operasi berkas selesai, jalankan `nemo -q` lalu buka ulang Nemo. Untuk menghapus paket, gunakan `sudo apt remove iris-convert`. Lokasi program di paket adalah `/usr/lib/iris-convert/iris`. Untuk membangun paket sendiri, jalankan `bash build-deb.sh` dengan rustc, build-essential dan dpkg-dev terpasang.

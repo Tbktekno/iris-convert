@@ -46,11 +46,12 @@ class Fan(Gtk.Window, glass.Glass):
         if visual:
             self.set_visual(visual)
         rect = self.get_display().get_monitor_at_point(x, y).get_geometry()
-        self.cx = min(x + 6, rect.x + rect.width - 112)
+        self.transparency, offset = glass.load_settings()
+        window_x, self.origin_x, self.side = glass.placement(x, rect.x, rect.width, offset)
         self.cy = max(rect.y + 112, min(y, rect.y + rect.height - 112))
-        self.move(self.cx - 112, self.cy - 112)
-        self.set_default_size(224, 224)
-        self.transparency = glass.load()
+        self.move(window_x, self.cy - 112)
+        width = min(rect.x + rect.width - window_x, max(224, x + 80 - window_x))
+        self.set_default_size(width, 224)
         self.options = []
         self.effects = self.get_settings().get_property("gtk-enable-animations")
         self.ticking = False
@@ -71,7 +72,7 @@ class Fan(Gtk.Window, glass.Glass):
         self.show_all()
 
     def motion(self, widget, context, x, y, stamp):
-        self.pointer = (x-112, y-112)
+        self.pointer = self.local_point(x, y)
         if not self.requested:
             self.requested = True
             self.drag_get_data(context, Gdk.Atom.intern("text/uri-list", False), stamp)
@@ -99,7 +100,7 @@ class Fan(Gtk.Window, glass.Glass):
         self.animate()
 
     def drop(self, widget, context, x, y, stamp):
-        index = self.hit(x-112, y-112)
+        index = self.hit(*self.local_point(x, y))
         Gtk.drag_finish(context, index >= 0, False, stamp)
         if index >= 0:
             run(self.path, self.options[index])
@@ -184,7 +185,9 @@ class Iris(GObject.GObject, Nemo.MenuProvider):
         dx, dy = px-x, py-y
         if math.hypot(dx, dy) < 12:
             return True
-        if dx > abs(dy):
+        rect = context.get_device().get_display().get_monitor_at_point(x, y).get_geometry()
+        _, _, side = glass.placement(x, rect.x, rect.width, glass.load_settings()[1])
+        if dx > abs(dy) or (side < 0 and -dx > abs(dy)):
             self.fan = Fan(x, y)
         return False
 
