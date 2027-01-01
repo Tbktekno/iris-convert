@@ -48,6 +48,11 @@ class Fan(Gtk.Window):
         self.move(self.cx - 112, self.cy - 112)
         self.set_default_size(224, 224)
         self.options = []
+        self.effects = self.get_settings().get_property("gtk-enable-animations")
+        self.ticking = False
+        self.start = time.monotonic()
+        self.light = [0.] * 4
+        self.reveal = [0.] * 4
         self.active = -1
         self.message = "Membaca…"
         self.requested = False
@@ -66,7 +71,7 @@ class Fan(Gtk.Window):
         if not self.requested:
             self.requested = True
             self.drag_get_data(context, Gdk.Atom.intern("text/uri-list", False), stamp)
-        self.active = pick(x-112, y-112, len(self.options))
+        self.animate()
         Gdk.drag_status(context, Gdk.DragAction.COPY, stamp)
         self.queue_draw()
         return True
@@ -80,20 +85,61 @@ class Fan(Gtk.Window):
                 self.options = subprocess.check_output(
                     [BIN, "--formats", self.path], text=True).split()
                 self.message = "Format tidak didukung"
-        self.active = pick(*self.pointer, len(self.options))
+        self.start = time.monotonic()
+        self.animate()
         self.queue_draw()
 
     def leave(self, *args):
         self.pointer = (0, 0)
         self.active = -1
-        self.queue_draw()
+        self.animate()
 
     def drop(self, widget, context, x, y, stamp):
-        index = pick(x-112, y-112, len(self.options))
+        index = self.hit(x-112, y-112)
         Gtk.drag_finish(context, index >= 0, False, stamp)
         if index >= 0:
             run(self.path, self.options[index])
         return True
+
+    def zoom(self, i):
+        return self.reveal[i] * (.90 + .12*self.light[i])
+
+    def hit(self, x, y):
+        for i in range(len(self.options)):
+            scale = self.zoom(i)
+            if scale and pick(x/scale, y/scale, len(self.options)) == i:
+                return i
+        return -1
+
+    def animate(self):
+        if not self.ticking:
+            self.ticking = True
+            self.last = time.monotonic()
+            self.add_tick_callback(self.tick)
+
+    def tick(self, widget, clock):
+        now = time.monotonic()
+        dt = now - self.last
+        self.last = now
+        self.ticking = self.advance(now-self.start, dt)
+        self.queue_draw()
+        return self.ticking
+
+    def advance(self, age, dt):
+        moving = False
+        for i in range(len(self.options)):
+            t = min(1., max(0., (age-.022*i)/.205)) if self.effects else 1.
+            self.reveal[i] = 1 + 2.35*(t-1)**3 + 1.35*(t-1)**2
+            moving |= t < 1
+        self.active = self.hit(*self.pointer)
+        for i in range(len(self.options)):
+            target = float(i == self.active)
+            delta = (self.light[i]-target)*math.exp(-dt*24)
+            if not self.effects or abs(delta) < .003:
+                delta = 0.
+            self.light[i] = target+delta
+            moving |= bool(delta)
+        return moving
 
     def paint(self, widget, cr):
         cr.set_operator(cairo.OPERATOR_SOURCE)
@@ -105,37 +151,69 @@ class Fan(Gtk.Window):
         step = math.pi / len(labels)
         cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
         cr.set_line_join(cairo.LINE_JOIN_ROUND)
-        # Offset each side by 8 px, then expand by 5 for rounded corners.
         outer, inner = math.asin(8/99), math.asin(8/26)
         for i, label in enumerate(labels):
+            scale = self.zoom(i) if self.options else .90
+            if scale < .01:
+                continue
+            cr.save()
+            cr.scale(scale, scale)
             a = i * step - math.pi / 2
             b = a + step
             angle = (a+b)/2
-            active = i == self.active
+            h = self.light[i]
             cr.new_path()
             cr.arc(0, 0, 99, a+outer, b-outer)
             cr.arc_negative(0, 0, 26, b-inner, a+inner)
             cr.close_path()
-            gradient = cairo.LinearGradient(0, -104, 80, 104)
-            colors = ((.52, 1, .82), (.14, .83, .71)) if active else (
-                (.18, .22, .30), (.065, .085, .14))
-            for stop, rgb in enumerate(colors):
-                gradient.add_color_stop_rgb(stop, *rgb)
-            cr.set_source(gradient)
+            # Soft edge, cool rim light and translucent tinted interior.
+            for width, alpha in [(18,.045),(15,.09),(12,.32)]:
+                cr.set_source_rgba(.04,.09+.48*h,.16+.36*h,alpha)
+                cr.set_line_width(width)
+                cr.stroke_preserve()
+            cy = 65*math.sin(angle)
+            rim = cairo.LinearGradient(20,cy-45,72,cy+43)
+            rim.add_color_stop_rgba(0,1,1,1,.96)
+            rim.add_color_stop_rgba(.55,.59,.85,1,.42)
+            rim.add_color_stop_rgba(1,.89,1,1,.85)
+            cr.set_source(rim)
             cr.set_line_width(10)
             cr.stroke_preserve()
+            glass = cairo.LinearGradient(28,cy-45,60,cy+45)
+            for pos, dark, mint in [
+                    (0,(.43,.54,.68),(.93,1,.99)),
+                    (.32,(.15,.21,.31),(.46,1,.88)),
+                    (.65,(.055,.09,.16),(.17,.87,.77)),
+                    (1,(.24,.33,.47),(.63,.97,1))]:
+                rgb = [u+(v-u)*h for u,v in zip(dark,mint)]
+                glass.add_color_stop_rgba(pos,*rgb,.89+.06*h)
+            cr.push_group()
+            cr.set_source(glass)
+            cr.set_line_width(7)
+            cr.stroke_preserve()
             cr.fill()
-            cr.set_source_rgb(*((.025, .18, .17) if active else (.94, .96, 1)))
+            cr.set_operator(cairo.OPERATOR_ATOP)
+            shine = cairo.LinearGradient(0,cy-50,0,cy)
+            shine.add_color_stop_rgba(0,1,1,1,.35)
+            shine.add_color_stop_rgba(1,1,1,1,.02)
+            cr.set_source(shine)
+            cr.arc(32,cy-112,102,0,math.tau)
+            cr.fill()
+            cr.set_operator(cairo.OPERATOR_OVER)
+            cr.pop_group_to_source()
+            cr.paint()
+            cr.set_source_rgb(*((.02,.14,.18) if h>.45 else (1,1,1)))
             lines = [label.upper()] if self.options else label.replace(
                 "Pilih satu file lokal", "Pilih satu|file lokal").replace(
                 "Format tidak didukung", "Format|tak didukung").split("|")
-            cr.set_font_size(12 if self.options and len(label) <= 3 else 10)
+            cr.set_font_size(13 if self.options and len(label)<=3 else 10.5)
             for row, title in enumerate(lines):
                 left, top, width, height = cr.text_extents(title)[:4]
                 x = 67*math.cos(angle)-width/2-left
                 y = 67*math.sin(angle)-height/2-top+13*(row-(len(lines)-1)/2)
-                cr.move_to(round(x), round(y))
+                cr.move_to(x,y)
                 cr.show_text(title)
+            cr.restore()
         return True
 
 
