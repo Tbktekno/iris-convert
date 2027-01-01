@@ -18,6 +18,8 @@ rm "$stage/libiris.rlib"
 mv "$stage/libiris.so" "$stage/usr/lib/iris-convert/"
 strip --strip-unneeded "$stage/usr/lib/iris-convert/"*
 sed 's|^ROOT = .*|ROOT = Path("/usr/lib/iris-convert")|' Iris.py > "$stage/usr/share/nemo-python/extensions/Iris.py"
+install -m644 glass.py settings.py "$stage/usr/lib/iris-convert/"
+install -Dm644 iris-settings.desktop "$stage/usr/share/applications/iris-settings.desktop"
 cat > "$stage/DEBIAN/control" <<META
 Package: iris-convert
 Version: $version

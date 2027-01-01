@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Pengaturan Iris
+Comment=Atur transparansi menu Liquid Glass
+Icon=preferences-desktop-theme
+Exec=/usr/bin/python3 /usr/lib/iris-convert/settings.py
+Categories=Settings;DesktopSettings;
+Terminal=false
